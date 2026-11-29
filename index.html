@@ -127,6 +127,9 @@
     <label>Plate Number <span style="color:red;">*</span></label>
     <input type="text" id="plate" autocapitalize="characters" autocomplete="off">
 
+    <label>Customer Name or Company</label>
+    <input type="text" id="customer" maxlength="60" placeholder="Optional. Shown on the receipt" autocomplete="off">
+
     <label>Customer Phone Number</label>
     <input type="text" id="phone" inputmode="tel" autocomplete="off">
 
@@ -153,6 +156,8 @@
 
     <div class="lookup" id="lookupResult">
       <p><b id="lookupPlate"></b><br><span id="lookupDetails"></span></p>
+      <label>Customer Name or Company</label>
+      <input type="text" id="editCustomer" maxlength="60" placeholder="Optional. Shown on the receipt" autocomplete="off">
       <label>Price (GH₵)</label>
       <input type="number" id="editPrice" min="0" step="0.01" inputmode="decimal">
       <label>Payment Status</label>
@@ -363,6 +368,7 @@
       model: model,
       serviceType: $('serviceType').value,
       plate: plate,
+      customer: $('customer').value.trim(),
       phone: $('phone').value.trim(),
       status: $('status').value,
       price: $('price').value,
@@ -378,11 +384,12 @@
       lastSaved = {
         washId: res.washId, date: res.date, time: res.time, plate: plate.toUpperCase(),
         make: data.make, model: model, serviceType: data.serviceType,
-        price: Number(data.price) || 0, status: data.status, staff: staffName, phone: data.phone
+        price: Number(data.price) || 0, status: data.status, staff: staffName,
+        phone: data.phone, customer: data.customer
       };
       $('savedId').textContent = res.washId;
       $('savedBox').style.display = 'block';
-      ['plate', 'phone', 'price', 'make', 'model'].forEach(function(id) { $(id).value = ''; });
+      ['plate', 'customer', 'phone', 'price', 'make', 'model'].forEach(function(id) { $(id).value = ''; });
       $('status').value = 'Paid';
       $('serviceType').selectedIndex = 0;
       $('newVehicleNote').style.display = 'none';
@@ -406,6 +413,7 @@
       lookedUp = r;
       $('lookupPlate').textContent = r.plate + ' - ' + (r.make === r.model ? r.model : (r.make + ' ' + r.model));
       $('lookupDetails').textContent = r.washId + ' | ' + r.date + ' ' + r.time + ' | ' + r.status + ' | ' + money(r.price) + (r.staff ? ' | ' + r.staff : '');
+      $('editCustomer').value = r.customer || '';
       $('editPrice').value = r.price;
       $('editStatus').value = (r.status === 'Paid') ? 'Paid' : 'Pending';
       $('lookupResult').style.display = 'block';
@@ -417,12 +425,14 @@
     if (!lookedUp) return;
     const newPrice = $('editPrice').value;
     const newStatus = $('editStatus').value;
+    const newCustomer = $('editCustomer').value.trim();
     if (newPrice === '' || Number(newPrice) < 0) { setMsg('updateMsg', 'Please enter a valid price.', 'err'); return; }
     setMsg('updateMsg', 'Updating...');
 
-    apiGet('updateWash', { washId: lookedUp.washId, price: newPrice, status: newStatus }).then(function() {
+    apiGet('updateWash', { washId: lookedUp.washId, price: newPrice, status: newStatus, customer: newCustomer }).then(function() {
       lookedUp.price = Number(newPrice);
       lookedUp.status = newStatus;
+      lookedUp.customer = newCustomer;
       $('lookupDetails').textContent = lookedUp.washId + ' | ' + lookedUp.date + ' ' + lookedUp.time + ' | ' + newStatus + ' | ' + money(newPrice) + (lookedUp.staff ? ' | ' + lookedUp.staff : '');
       setMsg('updateMsg', 'Updated. You can print the receipt now.', 'ok');
     }).catch(function(err) { setMsg('updateMsg', 'Error: ' + err.message, 'err'); });
@@ -513,11 +523,11 @@
       reportTable($('monthlyTable'), d.monthly);
 
       todayData = d.todayList || [];
-      let html = '<thead><tr><th>Wash ID</th><th>Time</th><th>Plate</th><th>Model</th><th>Price</th><th>Status</th><th></th></tr></thead><tbody>';
-      if (!todayData.length) html += '<tr><td colspan="7" class="empty">No washes yet today.</td></tr>';
+      let html = '<thead><tr><th>Wash ID</th><th>Time</th><th>Plate</th><th>Customer</th><th>Model</th><th>Price</th><th>Status</th><th></th></tr></thead><tbody>';
+      if (!todayData.length) html += '<tr><td colspan="8" class="empty">No washes yet today.</td></tr>';
       todayData.forEach(function(w, i) {
-        html += '<tr><td><b>' + esc(w.washId) + '</b></td><td>' + esc(w.time) + '</td><td>' + esc(w.plate) + '</td><td>' + esc(w.model) +
-          '</td><td>' + money(w.price) + '</td><td><span class="pill ' + (w.status === 'Paid' ? 'paid' : 'pending') + '">' + esc(w.status) +
+        html += '<tr><td><b>' + esc(w.washId) + '</b></td><td>' + esc(w.time) + '</td><td>' + esc(w.plate) + '</td><td>' + esc(w.customer || '') +
+          '</td><td>' + esc(w.model) + '</td><td>' + money(w.price) + '</td><td><span class="pill ' + (w.status === 'Paid' ? 'paid' : 'pending') + '">' + esc(w.status) +
           '</span></td><td><button class="mini ghost" onclick="showReceipt(todayData[' + i + '])">Receipt</button></td></tr>';
       });
       $('todayTable').innerHTML = html + '</tbody>';
@@ -540,6 +550,7 @@
     h += '<div class="rc-line"></div><div class="rc-c rc-title">RECEIPT</div>' +
       rcRow('No.', esc(r.washId)) + rcRow('Date', esc(r.date)) + rcRow('Time', esc(r.time)) +
       '<div class="rc-line"></div>' +
+      (r.customer ? rcRow('Customer', esc(r.customer)) : '') +
       rcRow('Plate', esc(r.plate)) + rcRow('Vehicle', esc(vehicleText(r))) + rcRow('Service', esc(r.serviceType)) +
       '<div class="rc-line"></div>' +
       rcRow(pending ? 'Amount due' : 'Amount', money(r.price)) +
@@ -572,7 +583,10 @@
       '*' + BUSINESS_NAME + '*',
       'Receipt ' + r.washId,
       r.date + ', ' + r.time,
-      '',
+      ''
+    ];
+    if (r.customer) lines.push('Customer: ' + r.customer);
+    lines.push(
       'Plate: ' + r.plate,
       'Vehicle: ' + vehicleText(r),
       'Service: ' + r.serviceType,
@@ -580,7 +594,7 @@
       'Status: ' + (pending ? 'PENDING' : 'PAID'),
       '',
       RECEIPT_FOOTER
-    ];
+    );
     window.open('https://wa.me/' + waNumber(r.phone) + '?text=' + encodeURIComponent(lines.join('\n')), '_blank');
   }
 
